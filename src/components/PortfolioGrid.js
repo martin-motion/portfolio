@@ -22,7 +22,8 @@ export function PortfolioGrid({ projects, hrefFor, onOpenProject }) {
   const viewport = section.querySelector('.project-archive__viewport');
   const grid = section.querySelector('.project-archive__grid');
   const categoriesFor = project => [project.category, ...(project.categories ?? [])];
-  const categories = [...new Set(projects.flatMap(categoriesFor).filter(Boolean))];
+  const categories = [...new Set(projects.flatMap(categoriesFor))]
+    .filter(category => category && category !== 'VFX / Compositing');
 
   let sequence = projects;
   let links = new Map();

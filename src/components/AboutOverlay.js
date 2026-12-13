@@ -11,12 +11,17 @@ export function AboutOverlay({ onRequestClose, getToggle } = {}) {
       </button>
       <div class="about-overlay__block about-overlay__intro">
         <div class="about-overlay__media">
-          <img class="about-overlay__portrait" src="/assets/about/martin-portrait.png?v=20260718" alt="Portrait de Martin" width="1500" height="1500" loading="lazy" decoding="async" />
-          <img class="about-overlay__signature" src="/assets/logo/martinmotion-logo-loop-alpha.webp?v=20260718" alt="" width="240" height="240" loading="lazy" decoding="async" />
+          <div class="about-overlay__frame">
+            <img class="about-overlay__portrait" src="/assets/about/martin-portrait.png?v=20260718" alt="Portrait de Martin" width="1500" height="1500" loading="lazy" decoding="async" />
+            <img class="about-overlay__signature" src="/assets/logo/martinmotion-logo-loop-alpha.webp?v=20260718" alt="" width="240" height="240" loading="lazy" decoding="async" />
+          </div>
         </div>
         <div class="about-overlay__heading">
-          <p class="about-overlay__eyebrow">À propos</p>
           <h2 id="about-title">Martin Motion</h2>
+          <div class="about-overlay__links">
+            <a href="mailto:martinbarbe09@gmail.com">Contact</a>
+            <a href="https://www.instagram.com/martin.motion_/reels/" target="_blank" rel="noopener noreferrer">Instagram <span aria-hidden="true">↗</span></a>
+          </div>
         </div>
       </div>
       <div class="about-overlay__block about-overlay__content">
@@ -35,7 +40,7 @@ export function AboutOverlay({ onRequestClose, getToggle } = {}) {
             </ul>
           </div>
           <div class="about-overlay__section">
-            <h3>Stack Technique</h3>
+            <h3>Stack technique</h3>
             <ul class="about-overlay__tools">
               <li>After Effects</li>
               <li>Photoshop</li>
@@ -48,14 +53,6 @@ export function AboutOverlay({ onRequestClose, getToggle } = {}) {
               <li>Premiere Pro</li>
             </ul>
           </div>
-        </div>
-      </div>
-      <div class="about-overlay__block about-overlay__contact">
-        <h3>Contact</h3>
-        <p>Une idée, une rencontre, un projet.</p>
-        <div class="about-overlay__links">
-          <a href="mailto:martinbarbe09@gmail.com" class="about-contact-btn"><span>Parlons-en</span> <span aria-hidden="true">↗</span></a>
-          <a href="https://www.instagram.com/martin.motion_/reels/" target="_blank" rel="noopener noreferrer" class="about-contact-btn"><span>Instagram</span> <span aria-hidden="true">↗</span></a>
         </div>
         <small class="about-overlay__copyright">Martin Motion © ${new Date().getFullYear()}</small>
       </div>

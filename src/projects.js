@@ -207,12 +207,12 @@ export const projects = [
   {
     id: "allianz",
     title: "Allianz - vidéo RS",
-    category: "Mini film RS",
-    categories: ["Mini film RS"],
+    category: "Motion Design",
+    categories: ["Motion Design"],
     year: "2026",
     role: "Direction artistique / Motion design",
     thumbnail: "./assets/thumbnails/allianz.webp?v=20260718",
-    tags: ["Mini film RS", "Motion design"],
+    tags: ["Motion design"],
     videoUrl: `${mediaBaseUrl}/allianz-video-01.mp4`,
     videoUrls: [
       `${mediaBaseUrl}/allianz-video-01.mp4`,

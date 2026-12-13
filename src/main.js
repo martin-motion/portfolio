@@ -20,6 +20,22 @@ const main = document.createElement('main');
 main.id = 'main';
 main.tabIndex = -1;
 
+const themeToggle = document.createElement('button');
+themeToggle.type = 'button';
+themeToggle.className = 'theme-toggle';
+themeToggle.setAttribute('data-theme-toggle', '');
+themeToggle.setAttribute('aria-label', 'Thème clair');
+themeToggle.setAttribute('aria-pressed', 'false');
+themeToggle.innerHTML = `
+  <svg data-theme-icon="moon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+    <path d="M20.8 14.3A8.9 8.9 0 1 1 9.7 3.2a7.1 7.1 0 0 0 11.1 11.1Z"/>
+  </svg>
+  <svg data-theme-icon="sun" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+    <circle cx="12" cy="12" r="4"/>
+    <path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42m0-14.14-1.42 1.42m-11.3 11.3-1.42 1.42"/>
+  </svg>
+`;
+
 let state = {};
 let closing = false;
 let projectTrigger;
@@ -35,7 +51,7 @@ const archive = PortfolioGrid({
 const views = { selection: home.element, portfolio: archive.element };
 
 main.append(home.element, archive.element);
-app.append(header.element, main, about.element, detail.element);
+app.append(header.element, main, themeToggle, about.element, detail.element);
 history.scrollRestoration = 'manual';
 if (location.pathname === '/portfolio/') {
   history.replaceState(history.state, '', viewHref('portfolio') + location.hash);
@@ -132,6 +148,7 @@ function renderRoute() {
     page.inert = !active || Boolean(state.modal);
   }
   main.inert = Boolean(state.modal);
+  themeToggle.inert = Boolean(state.modal);
   home.gallery.setEnabled(!onArchive && !state.modal);
   archive.setEnabled(onArchive && !state.modal);
 

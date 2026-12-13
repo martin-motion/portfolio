@@ -20,11 +20,11 @@ export function AboutOverlay({ onRequestClose, getToggle } = {}) {
           <h2 id="about-title">Martin Motion</h2>
           <div class="about-overlay__links">
             <a href="mailto:martinbarbe09@gmail.com">Contact</a>
-            <a href="https://www.instagram.com/martin.motion_/reels/" target="_blank" rel="noopener noreferrer">Instagram <span aria-hidden="true">↗</span></a>
+            <a href="https://www.instagram.com/martin.motion_/reels/" target="_blank" rel="noopener noreferrer">Instagram</a>
           </div>
         </div>
       </div>
-      <div class="about-overlay__block about-overlay__content">
+      <div class="about-overlay__block">
         <div class="about-overlay__presentation">
           <p>Concevoir des expériences uniques, guidées par un fil rouge narratif fort, pour façonner des univers visuels porteurs de sens et d’émotion.</p>
           <p>Directeur Artistique et Motion Designer indépendant, je développe une approche hybride, entre savoir-faire traditionnels, design de mouvement, direction visuelle et intelligence artificielle, pour donner vie à des projets et des films singuliers, à forte identité.</p>
@@ -54,7 +54,6 @@ export function AboutOverlay({ onRequestClose, getToggle } = {}) {
             </ul>
           </div>
         </div>
-        <small class="about-overlay__copyright">Martin Motion © ${new Date().getFullYear()}</small>
       </div>
     </article>
   `;

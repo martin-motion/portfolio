@@ -532,7 +532,6 @@ img, video { display: block; max-width: 100%; }
   padding: var(--about-inset);
 }
 .about-overlay__intro { padding: 0; }
-.about-overlay__content { display: flex; flex-direction: column; }
 .about-overlay__media {
   display: grid;
   place-items: center;
@@ -578,7 +577,6 @@ img, video { display: block; max-width: 100%; }
 .about-overlay__links a {
   display: inline-flex;
   align-items: center;
-  gap: .25em;
   min-height: 2.75rem;
   padding-inline: clamp(.45rem, .78vw, .72rem);
   border-radius: .75rem;
@@ -650,13 +648,8 @@ img, video { display: block; max-width: 100%; }
   line-height: 1.25;
   white-space: nowrap;
 }
-.about-overlay__copyright {
-  display: block;
-  margin-block-start: auto;
-  padding-block-start: .7rem;
-  text-align: end;
-  color: var(--muted);
-  font-size: .6875rem;
+@media (min-width: 1024px) and (min-height: 680px) {
+  .about-overlay__panel { width: min(100%, 55.5rem); }
 }
 
 @media (min-width: 1150px) {
@@ -694,12 +687,10 @@ img, video { display: block; max-width: 100%; }
   .about-overlay__grid { grid-template-columns: minmax(0, .76fr) minmax(0, 1.24fr); font-size: .8125rem; padding-top: .45rem; margin-top: .55rem; gap: .5rem; }
   .about-overlay__block h3 { margin-bottom: .3rem; }
   .about-overlay__tools li { font-size: .6875rem; padding: .2rem .46rem; }
-  .about-overlay__copyright { padding-block-start: .4rem; }
 }
 
 @media (max-width: 360px) and (orientation: portrait), (max-width: 640px) and (max-height: 510px) and (orientation: landscape) {
   .about-overlay__links a { font-size: .75rem; }
-  .about-overlay__links span { display: none; }
 }
 
 @media (max-width: 375px) and (max-height: 560px) and (orientation: portrait) {
@@ -722,7 +713,6 @@ img, video { display: block; max-width: 100%; }
   .about-overlay__presentation { font-size: .8125rem; gap: .35rem; line-height: 1.3; }
   .about-overlay__grid { font-size: .8125rem; padding-top: .45rem; margin-top: .55rem; gap: .5rem; }
   .about-overlay__tools li { font-size: .6875rem; padding: .19rem .45rem; }
-  .about-overlay__copyright { padding-block-start: .35rem; }
 }
 
 @media (max-width: 640px) and (max-height: 510px) and (orientation: landscape) {
@@ -730,7 +720,6 @@ img, video { display: block; max-width: 100%; }
   .about-overlay__panel { grid-template-columns: minmax(0, .64fr) minmax(0, 1.36fr); }
   .about-overlay__presentation { font-size: .78rem; line-height: 1.26; }
   .about-overlay__grid { padding-top: .3rem; margin-top: .4rem; }
-  .about-overlay__copyright { padding-block-start: .25rem; }
 }
 
 .video-overlay {

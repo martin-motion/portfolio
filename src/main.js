@@ -1,181 +1,203 @@
-import { projects } from "./projects.js";
-import { Header } from "./components/Header.js";
-import { Hero } from "./components/Hero.js";
-import { CustomCursor } from "./components/CustomCursor.js";
-import { ProjectCarousel } from "./components/ProjectCarousel.js";
-import { PortfolioGrid } from "./components/PortfolioGrid.js";
-import { VideoOverlay } from "./components/VideoOverlay.js";
-import { AboutOverlay } from "./components/AboutOverlay.js";
-import { makeMagnetic } from "./utils.js";
+import { projects } from './projects.js';
+import { featuredProjectIds } from './featured.js';
+import { Header } from './components/Header.js';
+import { ProjectGallery } from './components/ProjectGallery.js';
+import { PortfolioGrid } from './components/PortfolioGrid.js';
+import { VideoOverlay } from './components/VideoOverlay.js';
+import { AboutOverlay } from './components/AboutOverlay.js';
+import { captureViewPosters, moveProjectPoster } from './sceneTransition.js';
 
-const app = document.querySelector("#app");
-const aboutOverlay = AboutOverlay();
-const selectionIds = [
-  "nikita",
-  "orbit",
-  "rendez-vous",
-  "epure",
-  "interface",
-  "neoforma",
-  "mon-oncle",
-  "souvenirs",
-  "lumen"
-];
-const featuredProjects = selectionIds
-  .map(id => projects.find(p => p.id === id))
-  .filter(Boolean);
-const selectionProjects = [
-  ...featuredProjects,
-  ...projects.filter((project) => !selectionIds.includes(project.id)),
-];
-const selectionView = document.createElement("div");
-selectionView.className = "selection-view route-view";
+const byId = new Map(projects.map(project => [project.id, project]));
+const featured = featuredProjectIds.map(id => byId.get(id)).filter(Boolean);
+const projectHash = project => `#project/${project.id}`;
+const viewHref = view => `${view === 'portfolio' ? '/portfolio' : '/'}${location.search}`;
 
-const overlay = VideoOverlay({
+const app = document.querySelector('#app');
+const header = Header();
+const about = AboutOverlay({ onRequestClose: closeDialog, getToggle: () => header.aboutLink });
+const detail = VideoOverlay({ projects, onRequestClose: closeDialog, onProjectChange });
+const main = document.createElement('main');
+main.id = 'main';
+main.tabIndex = -1;
+
+let state = {};
+let closing = false;
+let projectTrigger;
+let cancelTransition;
+let homeVisited = false;
+
+const home = createHome();
+const archive = PortfolioGrid({
   projects,
-  onProjectChange: (index) => {
-    const project = projects[index];
-    const selectionIndex = selectionProjects.findIndex((item) => item.id === project.id);
-    if (selectionIndex >= 0) carousel.setActiveIndex(selectionIndex);
-  },
+  hrefFor: project => viewHref('portfolio') + projectHash(project),
+  onOpenProject(project, trigger, sequence) { openProject('portfolio', project, trigger, sequence); },
 });
+const views = { selection: home.element, portfolio: archive.element };
 
-const carousel = ProjectCarousel({
-  projects: selectionProjects,
-  initialIndex: 4,
-  onOpenProject: (project, _index, trigger) => {
-    const projectIndex = projects.findIndex((item) => item.id === project.id);
-    overlay.open(project, projectIndex, trigger);
-  },
-  onActiveChange: (project) => {
-    // Teinte dynamique du halo de fond par projet
-    const colors = {
-      "apprends-moi-a-voler": "rgba(240, 80, 80, 0.05)", // Rouge corail
-      "hyper-espace": "rgba(80, 220, 240, 0.05)",        // Cyan Espace
-      "mon-oncle": "rgba(220, 240, 80, 0.05)",          // Lime acide
-      "nikita": "rgba(200, 80, 240, 0.05)",             // Violet Nikita
-      "lumen": "rgba(92, 120, 245, 0.05)",      // Bleu violacé
-      "orbit": "rgba(225, 140, 50, 0.05)",      // Orange Magic Candy
-      "rendez-vous": "rgba(235, 96, 210, 0.05)", // Magenta Big Bang
-      "souvenirs": "rgba(140, 172, 245, 0.05)",  // Bleu Azur Pilot
-      "interface": "rgba(50, 225, 180, 0.05)",   // Vert émeraude Happy New Year
-      "neoforma": "rgba(150, 80, 240, 0.05)",    // Violet La Recette
-      "epure": "rgba(228, 210, 170, 0.05)"       // Doré Generative
-    };
-    const glowColor = colors[project.id] || "rgba(120, 156, 245, 0.05)";
-    document.documentElement.style.setProperty("--mouse-glow-color", glowColor);
-  }
-});
+main.append(home.element, archive.element);
+app.append(header.element, main, about.element, detail.element);
+history.scrollRestoration = 'manual';
+if (location.pathname === '/portfolio/') {
+  history.replaceState(history.state, '', viewHref('portfolio') + location.hash);
+}
 
-const portfolio = PortfolioGrid({
-  projects,
-  onOpenProject: (project, trigger) => {
-    const projectIndex = projects.findIndex((item) => item.id === project.id);
-    overlay.open(project, projectIndex, trigger);
-  },
-});
+function createHome() {
+  const element = document.createElement('section');
+  element.className = 'site-view site-view--selection';
+  element.inert = true;
+  const rail = document.createElement('div');
+  rail.className = 'view-rail';
+  const gallery = ProjectGallery({
+    projects: featured,
+    label: 'Sélection',
+    loop: true,
+    wheelSurface: app,
+    hrefFor: project => viewHref('selection') + projectHash(project),
+    onOpenProject(project, trigger, sequence) { openProject('selection', project, trigger, sequence); },
+  });
+  rail.append(gallery.element);
+  element.append(rail);
+  return { element, gallery };
+}
 
-let activeRoute = null;
+function readRoute() {
+  const view = location.pathname.replace(/\/$/, '') === '/portfolio' || location.hash === '#portfolio'
+    ? 'portfolio' : 'selection';
+  const project = location.hash.startsWith('#project/') ? byId.get(location.hash.slice(9)) : undefined;
+  const modal = project ? 'project' : location.hash === '#about' ? 'about' : '';
+  return { view, project, modal };
+}
 
-const header = Header({ onAboutOpen: (trigger) => aboutOverlay.open(trigger) });
-const selectionActions = document.createElement("div");
-selectionActions.className = "selection-actions";
-selectionActions.innerHTML = `
-  <a class="selection-actions__link" href="/portfolio">
-    <span aria-hidden="true">+</span>
-    <span><em>Découvrir</em> plus de projets</span>
-  </a>
-`;
+function openProject(view, project, trigger, sequence) {
+  projectTrigger = trigger;
+  showDialog(view, projectHash(project), {
+    projectId: project.id,
+    sequence: sequence.map(item => item.id),
+  });
+}
 
-selectionActions.querySelector("a").addEventListener("click", (event) => {
-  event.preventDefault();
-  event.currentTarget.blur();
-  history.pushState(null, "", "/portfolio");
-  setRoute();
-});
-makeMagnetic(selectionActions.querySelector("a"), 0.15);
+function showDialog(view, hash, extra = {}) {
+  if (closing) return;
+  history.pushState({ martinDialog: true, ...extra }, '', viewHref(view) + hash);
+  renderRoute();
+}
 
-selectionView.append(Hero(), carousel.element);
-
-const setRoute = () => {
-  const shouldOpenAbout = window.location.hash === "#about";
-  const route =
-    window.location.pathname === "/portfolio" || window.location.hash === "#portfolio"
-      ? "portfolio"
-      : "selection";
-  const updateDOM = () => {
-    selectionView.hidden = route !== "selection";
-    portfolio.element.hidden = route !== "portfolio";
-    header.setActiveRoute(route);
-    
-    if (route === "selection") {
-      document.body.classList.add("is-selection-route");
-      document.documentElement.classList.add("is-selection-route");
-    } else {
-      document.body.classList.remove("is-selection-route");
-      document.documentElement.classList.remove("is-selection-route");
-    }
-  };
-
-  if (document.startViewTransition) {
-    document.startViewTransition(() => updateDOM());
+function closeDialog() {
+  if (!state.modal || closing) return;
+  if (history.state?.martinDialog) {
+    closing = true;
+    history.back();
   } else {
-    updateDOM();
+    history.replaceState(null, '', viewHref(state.view));
+    renderRoute();
+  }
+}
+
+function onProjectChange(index) {
+  const project = projects[index];
+  if (!project || state.modal !== 'project' || closing) return;
+  history.replaceState(history.state, '', viewHref(state.view) + projectHash(project));
+  state = { ...state, project };
+  updateTitle();
+}
+
+function updateTitle() {
+  const name = state.project?.title ?? (state.modal === 'about' ? 'À propos' : state.view === 'portfolio' ? 'Projets' : 'Martin Motion');
+  document.title = `${name} — Direction Artistique & Motion Design`;
+}
+
+function renderRoute() {
+  const previous = state;
+  state = readRoute();
+  const viewChanged = previous.view !== state.view;
+  const onArchive = state.view === 'portfolio';
+  const current = views[state.view];
+  const focusWasInView = viewChanged && main.contains(document.activeElement);
+  if (viewChanged || state.modal) {
+    cancelTransition?.();
+    cancelTransition = undefined;
+  }
+  const movingBetweenViews = viewChanged && previous.view && !previous.modal && !state.modal;
+  const previousPosters = movingBetweenViews && !matchMedia('(prefers-reduced-motion: reduce)').matches
+    ? captureViewPosters(views[previous.view])
+    : [];
+
+  app.dataset.view = state.view;
+  app.dataset.overlay = state.modal;
+  header.update(state.view, state.modal, viewHref(state.view) + '#about');
+
+  for (const [view, page] of Object.entries(views)) {
+    const active = view === state.view;
+    page.classList.toggle('is-current', active);
+    page.inert = !active || Boolean(state.modal);
+  }
+  main.inert = Boolean(state.modal);
+  home.gallery.setEnabled(!onArchive && !state.modal);
+  archive.setEnabled(onArchive && !state.modal);
+
+  if (!onArchive && !homeVisited) {
+    if (state.project && featured.includes(state.project)) home.gallery.setAnchor(state.project.id);
+    else home.gallery.peek();
+    homeVisited = true;
+  } else if (onArchive && !previous.view && state.project) {
+    archive.reveal(state.project.id);
   }
 
-  if (activeRoute !== route) {
-    activeRoute = route;
-    window.requestAnimationFrame(() => window.scrollTo({ top: 0, left: 0, behavior: "instant" }));
+  if (previousPosters.length) {
+    const targets = captureViewPosters(current, { requireLoaded: false });
+    const from = previousPosters.find(item => targets.some(target => target.id === item.id));
+    if (from) cancelTransition = moveProjectPoster(app, from, targets.find(item => item.id === from.id));
   }
 
-  if (shouldOpenAbout) {
-    aboutOverlay.open();
+  if (previous.modal === 'about' && state.modal !== 'about') {
+    about.close({ fromRouter: true, restoreFocus: !state.modal && !viewChanged });
+  }
+  if (previous.modal === 'project' && state.modal !== 'project') {
+    detail.close({ fromRouter: true, restoreFocus: !state.modal && !viewChanged });
+  }
+  if (state.modal === 'about' && previous.modal !== 'about') about.open(header.aboutLink);
+  if (state.project && (previous.project !== state.project || previous.modal !== 'project')) {
+    const sequence = history.state?.sequence?.map(id => byId.get(id)).filter(Boolean)
+      ?? (onArchive ? archive.getSequence() : featured);
+    const trigger = projectTrigger?.isConnected ? projectTrigger : null;
+    const savedId = history.state?.projectId ?? state.project.id;
+    const visibleLink = onArchive ? archive.getLink(savedId)
+      : [...current.querySelectorAll('.gallery-card:not([data-loop-copy])')].find(card => card.dataset.projectId === savedId)
+        ?.querySelector('.gallery-card__link');
+    detail.open(state.project, projects.indexOf(state.project), trigger ?? visibleLink ?? main,
+      sequence.includes(state.project) ? sequence : projects);
+    projectTrigger = undefined;
   }
 
-  if (window.location.hash) {
-    history.replaceState(null, "", route === "portfolio" ? "/portfolio" : "/");
+  updateTitle();
+  home.gallery.refreshLinks();
+  archive.refreshLinks();
+  if (focusWasInView && !state.modal) main.focus({ preventScroll: true });
+}
+
+function syncHistory() {
+  closing = false;
+  renderRoute();
+}
+
+app.addEventListener('click', event => {
+  const link = event.target.closest('a');
+  if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+  if (link.classList.contains('skip-link')) {
+    event.preventDefault();
+    main.focus({ preventScroll: true });
+  } else if (link === header.aboutLink) {
+    event.preventDefault();
+    if (state.modal === 'about') closeDialog();
+    else showDialog(state.view, '#about');
+  } else if (link.dataset.routeLink) {
+    event.preventDefault();
+    if (state.modal || link.dataset.routeLink === state.view) return;
+    history.pushState(null, '', viewHref(link.dataset.routeLink));
+    renderRoute();
   }
-};
-
-app.append(
-  header.element,
-  selectionView,
-  portfolio.element,
-  overlay.element,
-  aboutOverlay.element,
-  CustomCursor()
-);
-
-window.addEventListener("hashchange", setRoute);
-window.addEventListener("popstate", setRoute);
-setRoute();
-
-// Halo Lumineux d'Arrière-plan Interactif & Suivi Souris Centralisé
-const glowBg = document.createElement("div");
-glowBg.className = "mouse-glow";
-document.body.prepend(glowBg);
-
-window.addEventListener("pointermove", (event) => {
-  if (window.matchMedia("(pointer: coarse)").matches) return;
-  document.body.classList.add("has-glow");
-  
-  // Coordonnées absolues pour le halo lumineux d'arrière-plan
-  glowBg.style.setProperty("--mouse-glow-x", `${event.clientX}px`);
-  glowBg.style.setProperty("--mouse-glow-y", `${event.clientY}px`);
-  
-  // Coordonnées normalisées pour l'inclinaison des cartes projet
-  const x = (event.clientX / window.innerWidth - 0.5) * 2;
-  const y = (event.clientY / window.innerHeight - 0.5) * 2;
-  document.documentElement.style.setProperty("--mouse-x", x.toFixed(3));
-  document.documentElement.style.setProperty("--mouse-y", y.toFixed(3));
-}, { passive: true });
-
-// Atténuation intelligente de la barre de défilement lors de l'inactivité
-let scrollTimeout;
-window.addEventListener("scroll", () => {
-  document.documentElement.classList.add("is-scrolling");
-  window.clearTimeout(scrollTimeout);
-  scrollTimeout = window.setTimeout(() => {
-    document.documentElement.classList.remove("is-scrolling");
-  }, 1000);
-}, { passive: true });
+});
+window.addEventListener('popstate', syncHistory);
+window.addEventListener('hashchange', syncHistory);
+renderRoute();
+requestAnimationFrame(() => { app.dataset.ready = ''; });

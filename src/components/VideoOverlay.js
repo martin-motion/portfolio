@@ -1,452 +1,246 @@
-export function VideoOverlay({ projects, onProjectChange }) {
-  let activeIndex = 0;
-  let restoreFocusTo = null;
-  let loadingTimer = null;
-  let controlsTimer = null;
-  let currentVideo = null;
+import { OverlayDialog } from './OverlayDialog.js';
 
-  const overlay = document.createElement("div");
-  overlay.className = "video-overlay";
-  overlay.setAttribute("aria-hidden", "true");
-  overlay.inert = true;
+function words(label = '') {
+  return label.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+export function VideoOverlay({ projects, onProjectChange, onRequestClose }) {
+  const allIds = projects.map((_, index) => index);
+  let sequence = allIds;
+  let activeIndex = -1;
+  let video;
+  let loadingTimer;
+  let generation = 0;
+
+  const overlay = document.createElement('div');
+  overlay.id = 'project-dialog';
+  overlay.className = 'video-overlay';
   overlay.innerHTML = `
-    <div class="video-overlay__panel" role="dialog" aria-modal="true" aria-label="Lecteur video" tabindex="-1">
+    <article class="video-overlay__panel" role="dialog" aria-modal="true" aria-labelledby="project-title" tabindex="-1">
       <div class="video-overlay__topbar">
-        <div class="video-overlay__meta"></div>
-        <button class="video-overlay__close" type="button" aria-label="Fermer">
+        <div class="video-overlay__meta">
+          <h2 id="project-title" aria-live="polite"></h2>
+          <p class="video-overlay__caption"></p>
+        </div>
+        <button class="video-overlay__close" type="button" aria-label="Fermer le projet">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
         </button>
       </div>
-      <button class="video-overlay__nav video-overlay__nav--prev" type="button" aria-label="Video precedente">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
-      </button>
       <div class="video-overlay__player-shell">
-        <div class="video-overlay__loading" aria-live="polite">Chargement</div>
+        <div class="video-overlay__loading" role="status" hidden></div>
         <div class="video-overlay__player"></div>
       </div>
-      <button class="video-overlay__nav video-overlay__nav--next" type="button" aria-label="Video suivante">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
-      </button>
-    </div>
+      <div class="video-overlay__details" hidden></div>
+      <div class="video-overlay__footer">
+        <div class="video-overlay__media-controls" role="group" aria-label="Vidéos du projet" hidden></div>
+        <div class="video-overlay__sequence" role="group" aria-label="Navigation entre les projets">
+          <button class="video-overlay__nav video-overlay__nav--prev" type="button" aria-label="Projet précédent">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+          </button>
+          <span class="video-overlay__position" aria-live="polite"></span>
+          <button class="video-overlay__nav video-overlay__nav--next" type="button" aria-label="Projet suivant">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+          </button>
+        </div>
+      </div>
+    </article>
   `;
 
-  const panel = overlay.querySelector(".video-overlay__panel");
-  const meta = overlay.querySelector(".video-overlay__meta");
-  const player = overlay.querySelector(".video-overlay__player");
-  const loading = overlay.querySelector(".video-overlay__loading");
-  const closeButton = overlay.querySelector(".video-overlay__close");
-  const prevButton = overlay.querySelector(".video-overlay__nav--prev");
-  const nextButton = overlay.querySelector(".video-overlay__nav--next");
+  const panel = overlay.querySelector('.video-overlay__panel');
+  const player = overlay.querySelector('.video-overlay__player');
+  const title = overlay.querySelector('#project-title');
+  const caption = overlay.querySelector('.video-overlay__caption');
+  const closeButton = overlay.querySelector('.video-overlay__close');
+  const position = overlay.querySelector('.video-overlay__position');
+  const details = overlay.querySelector('.video-overlay__details');
+  const prevButton = overlay.querySelector('.video-overlay__nav--prev');
+  const nextButton = overlay.querySelector('.video-overlay__nav--next');
+  const loading = overlay.querySelector('.video-overlay__loading');
+  const mediaControls = overlay.querySelector('.video-overlay__media-controls');
 
-  const setLoading = (isLoading) => {
-    loading.classList.toggle("is-visible", isLoading);
-  };
+  function clearLoading() {
+    window.clearTimeout(loadingTimer);
+    loading.hidden = true;
+    loading.textContent = '';
+  }
 
-  const unloadVideo = () => {
-    clearTimeout(loadingTimer);
-    clearTimeout(controlsTimer);
-    setLoading(false);
-
-    // Pause and unload any active videos to prevent memory leaks
-    panel.querySelectorAll("video").forEach((video) => {
+  function unloadMedia() {
+    clearLoading();
+    if (video) {
       video.pause();
-      video.src = "";
+      video.removeAttribute('src');
       video.load();
+      video = undefined;
+    }
+    player.replaceChildren();
+  }
+
+  function releaseAfterExit() {
+    const closingGeneration = ++generation;
+    clearLoading();
+    video?.pause();
+    const animations = overlay.getAnimations?.() ?? [];
+    Promise.allSettled(animations.map(animation => animation.finished)).then(() => {
+      if (closingGeneration === generation && !dialog.isOpen()) unloadMedia();
     });
+  }
 
-    player.innerHTML = "";
-    currentVideo = null;
-    player.classList.remove("is-controls-hidden");
-    player.classList.remove("is-portrait", "is-landscape");
-    player.style.removeProperty("--video-aspect");
-    player.style.removeProperty("--video-ratio");
-    player.style.removeProperty("--video-width");
-    panel.style.removeProperty("--overlay-width");
-  };
+  function showUnavailable(project, mediaIndex, version) {
+    if (version !== generation) return;
 
-  const showUnavailable = () => {
-    clearTimeout(loadingTimer);
-    clearTimeout(controlsTimer);
-    setLoading(false);
-    currentVideo = null;
-    player.innerHTML = `<div class="video-overlay__empty">Vidéo bientôt disponible</div>`;
-    player.style.setProperty("--video-ratio", "1 / 1");
-    player.style.setProperty("--video-width", "620px");
-    panel.style.setProperty("--overlay-width", "620px");
-  };
+    const hadFocus = video && video === document.activeElement;
+    unloadMedia();
+    const fallback = document.createElement('div');
+    fallback.className = 'video-overlay__media-fallback video-overlay__empty';
+    const poster = document.createElement('img');
+    poster.src = project.thumbnail;
+    poster.alt = '';
+    const status = document.createElement('div');
+    status.className = 'video-overlay__media-status';
+    status.innerHTML = '<p role="status">La vidéo n’a pas pu être chargée.</p><button class="video-retry" type="button">Réessayer</button>';
+    fallback.append(poster, status);
+    player.append(fallback);
 
-  const setNativeControls = (video, isVisible) => {
-    if (currentVideo !== video) return;
-    video.controls = isVisible;
-    player.classList.toggle("is-controls-hidden", !isVisible);
-  };
+    const retry = status.querySelector('button');
+    retry.addEventListener('click', () => {
+      renderMedia(project, mediaIndex, true);
+      (video ?? closeButton).focus({ preventScroll: true });
+    });
+    if (hadFocus) retry.focus({ preventScroll: true });
+  }
 
-  const revealNativeControls = (video, hideAfter = 1400) => {
-    if (currentVideo !== video) return;
-    clearTimeout(controlsTimer);
-    setNativeControls(video, true);
+  function getSources(project) {
+    if (project.videoUrls?.length) return project.videoUrls;
+    return project.videoUrl ? [project.videoUrl] : [];
+  }
 
-    if (!video.paused && !video.ended) {
-      controlsTimer = window.setTimeout(() => {
-        setNativeControls(video, false);
-      }, hideAfter);
-    }
-  };
-
-  const updatePlayerFrame = (video, customAspect = null) => {
-    let aspect;
-    let videoWidth;
-    let videoHeight;
-
-    if (customAspect) {
-      aspect = customAspect;
-      videoWidth = 100 * aspect;
-      videoHeight = 100;
-    } else {
-      if (!video || !video.videoWidth || !video.videoHeight) return;
-      aspect = video.videoWidth / video.videoHeight;
-      videoWidth = video.videoWidth;
-      videoHeight = video.videoHeight;
+  function renderMedia(project, mediaIndex, autoplay) {
+    const version = ++generation;
+    unloadMedia();
+    const url = getSources(project)[mediaIndex];
+    if (!url) {
+      showUnavailable(project, mediaIndex, version);
+      return;
     }
 
-    const overlayStyle = window.getComputedStyle(overlay);
-    const panelStyle = window.getComputedStyle(panel);
-    const isCompactLandscape = window.matchMedia(
-      "(orientation: landscape) and (max-height: 560px)"
-    ).matches;
-    const landscapeMetaReserve = isCompactLandscape
-      ? Math.min(250, Math.max(180, window.innerWidth * 0.27)) + 20
-      : 0;
-    const paddingX =
-      parseFloat(overlayStyle.paddingLeft) + parseFloat(overlayStyle.paddingRight);
-    const paddingY =
-      parseFloat(overlayStyle.paddingTop) + parseFloat(overlayStyle.paddingBottom);
-    const panelGap = parseFloat(panelStyle.gap) || 0;
-    const topbarHeight = overlay.querySelector(".video-overlay__topbar").offsetHeight;
-    const mobileNavReserve =
-      window.matchMedia("(max-width: 620px)").matches && !isCompactLandscape ? 74 : 0;
-    const availableWidth = Math.max(
-      isCompactLandscape ? 160 : 280,
-      window.innerWidth - paddingX - landscapeMetaReserve
-    );
-    const availableHeight = Math.max(
-      isCompactLandscape ? 160 : 280,
-      window.innerHeight -
-        paddingY -
-        (isCompactLandscape ? 0 : topbarHeight) -
-        panelGap -
-        mobileNavReserve
-    );
-    const maxIdealWidth = customAspect ? 2400 : 1500;
-    const idealWidth = Math.min(maxIdealWidth, availableWidth, availableHeight * aspect);
+    const playerVideo = document.createElement('video');
+    playerVideo.controls = true;
+    playerVideo.playsInline = true;
+    playerVideo.preload = 'metadata';
+    playerVideo.poster = project.thumbnail;
+    playerVideo.setAttribute('aria-label', mediaIndex ? `${project.title} — Vidéo ${mediaIndex + 1}` : project.title);
 
-    player.style.setProperty("--video-aspect", aspect.toFixed(5));
-    player.style.setProperty("--video-ratio", `${videoWidth} / ${videoHeight}`);
-    player.style.setProperty("--video-width", `${Math.round(idealWidth)}px`);
-    panel.style.setProperty(
-      "--overlay-width",
-      `${Math.round(idealWidth + landscapeMetaReserve)}px`
-    );
-    player.classList.toggle("is-portrait", aspect < 1);
-    player.classList.toggle("is-landscape", aspect >= 1);
-  };
+    loadingTimer = window.setTimeout(() => {
+      if (version !== generation) return;
+      loading.textContent = 'Chargement';
+      loading.hidden = false;
+    }, 350);
 
-  const renderProject = () => {
+    const stopLoading = () => {
+      if (version === generation) clearLoading();
+    };
+    playerVideo.addEventListener('loadedmetadata', () => {
+      if (version === generation && playerVideo.videoHeight) {
+        playerVideo.style.setProperty('--video-ratio', String(playerVideo.videoWidth / playerVideo.videoHeight));
+      }
+      stopLoading();
+    });
+    playerVideo.addEventListener('playing', stopLoading);
+    playerVideo.addEventListener('error', () => showUnavailable(project, mediaIndex, version), { once: true });
+
+    video = playerVideo;
+    playerVideo.src = url;
+    player.append(playerVideo);
+    if (autoplay && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      playerVideo.play().catch(stopLoading);
+    }
+
+    [...mediaControls.children].forEach((button, index) => {
+      button.setAttribute('aria-pressed', String(index === mediaIndex));
+    });
+  }
+
+  function renderProject() {
     const project = projects[activeIndex];
+    const sources = getSources(project);
+    const category = words(project.category);
+    const hasDistinctCategory = category && !` ${words(project.role)} `.includes(` ${category} `);
+    title.textContent = project.title;
+    caption.textContent = [project.client, project.role, hasDistinctCategory && project.category, project.year]
+      .filter(Boolean).join(' · ');
+    position.textContent = `${sequence.indexOf(activeIndex) + 1} / ${sequence.length}`;
 
-    meta.innerHTML = `
-      <p>${project.category} <span></span> ${project.year}</p>
-      <h2>${project.title}</h2>
-      <small>${project.role}</small>
-    `;
+    details.replaceChildren();
+    [project.description, project.credits].flat().filter(item => typeof item === 'string' && item.trim()).forEach(item => {
+      const paragraph = document.createElement('p');
+      paragraph.textContent = item;
+      details.append(paragraph);
+    });
+    details.hidden = !details.childElementCount;
 
-    unloadVideo();
-    loadingTimer = window.setTimeout(() => setLoading(true), 300);
-
-    // Multi-video rendering support (e.g. Allianz video series)
-    if (project.videoUrls && project.videoUrls.length > 1) {
-      const container = document.createElement("div");
-      container.className = "video-overlay__multi-container";
-
-      const videos = project.videoUrls.map((url, i) => {
-        const video = document.createElement("video");
-        video.src = url;
-        video.poster = project.thumbnail;
-        video.controls = true;
-        video.autoplay = i === 0;
-        video.playsInline = true;
-        video.preload = "metadata";
-        video.volume = 1;
-
-        video.addEventListener("play", () => {
-          videos.forEach((v) => {
-            if (v !== video) v.pause();
-          });
+    mediaControls.replaceChildren();
+    mediaControls.hidden = sources.length < 2;
+    if (sources.length > 1) {
+      sources.forEach((_, mediaIndex) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'video-overlay__media-tab';
+        button.textContent = `Vidéo ${mediaIndex + 1}`;
+        button.addEventListener('click', () => {
+          if (button.getAttribute('aria-pressed') !== 'true') renderMedia(project, mediaIndex, true);
         });
-
-        container.append(video);
-        return video;
-      });
-
-      player.append(container);
-
-      const firstVideo = videos[0];
-
-      const handleMetadata = () => {
-        if (!firstVideo.videoHeight) return;
-        const singleAspect = firstVideo.videoWidth / firstVideo.videoHeight;
-        updatePlayerFrame(firstVideo, singleAspect * videos.length);
-      };
-
-      const handleLoadedData = () => {
-        clearTimeout(loadingTimer);
-        setLoading(false);
-      };
-
-      if (firstVideo.readyState >= 1 && firstVideo.videoWidth) {
-        handleMetadata();
-      } else {
-        firstVideo.addEventListener("loadedmetadata", handleMetadata);
-      }
-
-      if (firstVideo.readyState >= 2) {
-        handleLoadedData();
-      } else {
-        firstVideo.addEventListener("loadeddata", handleLoadedData);
-      }
-
-      firstVideo.addEventListener("error", () => {
-        showUnavailable();
-      });
-
-      // Sizing fallback if metadata load is delayed
-      setTimeout(() => {
-        if (!firstVideo.videoWidth) {
-          updatePlayerFrame(null, 0.8 * videos.length);
-          clearTimeout(loadingTimer);
-          setLoading(false);
-        }
-      }, 1500);
-
-      onProjectChange(activeIndex);
-      return;
-    }
-
-    // Classic single video rendering behavior
-    if (!project.videoUrl) {
-      showUnavailable();
-      onProjectChange(activeIndex);
-      return;
-    }
-
-    const video = document.createElement("video");
-    video.src = project.videoUrl;
-    video.poster = project.thumbnail;
-    video.controls = true;
-    video.autoplay = true;
-    video.playsInline = true;
-    video.preload = "metadata";
-    video.volume = 1;
-    currentVideo = video;
-
-    const handleSingleMetadata = () => {
-      updatePlayerFrame(video);
-    };
-
-    const handleSingleLoadedData = () => {
-      clearTimeout(loadingTimer);
-      setLoading(false);
-      revealNativeControls(video, 700);
-    };
-
-    if (video.readyState >= 1 && video.videoWidth) {
-      handleSingleMetadata();
-    } else {
-      video.addEventListener("loadedmetadata", handleSingleMetadata);
-    }
-
-    if (video.readyState >= 2) {
-      handleSingleLoadedData();
-    } else {
-      video.addEventListener("loadeddata", handleSingleLoadedData);
-    }
-
-    video.addEventListener("playing", () => {
-      clearTimeout(loadingTimer);
-      setLoading(false);
-      revealNativeControls(video, 700);
-    });
-
-    video.addEventListener("pause", () => {
-      clearTimeout(controlsTimer);
-      setNativeControls(video, true);
-    });
-
-    video.addEventListener("ended", () => {
-      clearTimeout(controlsTimer);
-      setNativeControls(video, true);
-    });
-
-    video.addEventListener("error", () => {
-      if (currentVideo !== video) return;
-      showUnavailable();
-    });
-
-    player.append(video);
-
-    const playPromise = video.play();
-    if (playPromise) {
-      playPromise.catch(() => {
-        clearTimeout(loadingTimer);
-        setLoading(false);
+        mediaControls.append(button);
       });
     }
+    renderMedia(project, 0, true);
+    onProjectChange?.(activeIndex);
+  }
 
-    onProjectChange(activeIndex);
-  };
-
-  const move = (direction) => {
-    activeIndex = (activeIndex + direction + projects.length) % projects.length;
+  function move(direction) {
+    if (sequence.length < 2) return;
+    const current = sequence.indexOf(activeIndex);
+    activeIndex = sequence[(current + direction + sequence.length) % sequence.length];
     renderProject();
-  };
+  }
 
-  const getFocusableElements = () => {
-    return Array.from(
-      panel.querySelectorAll('button, video, [href], [tabindex]:not([tabindex="-1"])')
-    ).filter(el => {
-      const style = window.getComputedStyle(el);
-      return style.display !== 'none' && style.visibility !== 'hidden';
-    });
-  };
-
-  const handleFocusTrap = (event) => {
-    if (overlay.getAttribute("aria-hidden") === "true") return;
-    if (event.key !== "Tab") return;
-
-    const focusables = getFocusableElements();
-    if (focusables.length === 0) return;
-
-    const first = focusables[0];
-    const last = focusables[focusables.length - 1];
-
-    if (event.shiftKey) {
-      if (document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      }
-    } else {
-      if (document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    }
-  };
-
-  const open = (project, index, trigger) => {
-    activeIndex = index;
-    restoreFocusTo = trigger ?? document.activeElement;
-    overlay.inert = false;
-    overlay.setAttribute("aria-hidden", "false");
-    document.documentElement.classList.add("has-overlay");
-    document.body.classList.add("has-overlay");
-    renderProject(project);
-
-    window.setTimeout(() => {
-      const focusables = getFocusableElements();
-      if (focusables.length > 0) {
-        focusables[0].focus({ preventScroll: true });
-      } else {
-        panel.focus({ preventScroll: true });
-      }
-    }, 100);
-  };
-
-  const close = () => {
-    unloadVideo();
-    overlay.setAttribute("aria-hidden", "true");
-    overlay.inert = true;
-    document.documentElement.classList.remove("has-overlay");
-    document.body.classList.remove("has-overlay");
-
-    if (restoreFocusTo && typeof restoreFocusTo.focus === "function") {
-      restoreFocusTo.focus({ preventScroll: true });
-    }
-  };
-
-  closeButton.addEventListener("click", close);
-  prevButton.addEventListener("click", () => move(-1));
-  nextButton.addEventListener("click", () => move(1));
-
-  player.addEventListener("pointermove", () => {
-    if (!currentVideo) return;
-    revealNativeControls(currentVideo);
-  });
-
-  player.addEventListener("pointerdown", () => {
-    if (!currentVideo) return;
-    revealNativeControls(currentVideo, 2200);
-  });
-
-  panel.addEventListener("keydown", handleFocusTrap);
-
-  overlay.addEventListener("click", (event) => {
-    if (event.target === overlay) close();
-  });
-
-  window.addEventListener("keydown", (event) => {
-    if (overlay.getAttribute("aria-hidden") === "true") return;
-
-    if (event.key === "Escape") {
+  function handleKeydown(event) {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.target.closest('video, input, select, textarea, [role="slider"]')) return;
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       event.preventDefault();
-      close();
+      move(event.key === 'ArrowLeft' ? -1 : 1);
     }
-    if (event.key === "ArrowLeft") {
+    if (event.key === ' ' && video && !event.target.closest('button, a')) {
       event.preventDefault();
-      move(-1);
+      if (video.paused) video.play().catch(() => {});
+      else video.pause();
     }
-    if (event.key === "ArrowRight") {
-      event.preventDefault();
-      move(1);
-    }
-    if (event.key === " " || event.key === "Spacebar") {
-      event.preventDefault();
-      // Intelligent toggle for both single and multi-video player configurations
-      const activeVideo = panel.querySelector("video:hover") || panel.querySelector("video");
-      if (activeVideo) {
-        if (activeVideo.paused) {
-          panel.querySelectorAll("video").forEach((v) => {
-            if (v !== activeVideo) v.pause();
-          });
-          activeVideo.play().catch(() => {});
-        } else {
-          activeVideo.pause();
-        }
-      }
-    }
-  });
+  }
 
-  let resizeTimeout;
-  window.addEventListener("resize", () => {
-    if (overlay.getAttribute("aria-hidden") === "true") return;
-    window.clearTimeout(resizeTimeout);
-    resizeTimeout = window.setTimeout(() => {
-      const project = projects[activeIndex];
-      if (project.videoUrls && project.videoUrls.length > 1) {
-        const firstVideo = player.querySelector("video");
-        if (firstVideo && firstVideo.videoWidth) {
-          const singleAspect = firstVideo.videoWidth / firstVideo.videoHeight;
-          updatePlayerFrame(firstVideo, singleAspect * project.videoUrls.length);
-        } else {
-          updatePlayerFrame(null, 0.8 * project.videoUrls.length);
-        }
-      } else if (currentVideo) {
-        updatePlayerFrame(currentVideo);
-      }
-    }, 120);
-  });
-
-  return {
+  const dialog = OverlayDialog({
     element: overlay,
-    open,
-  };
+    panel,
+    closeButton,
+    onRequestClose,
+    onClose: releaseAfterExit,
+    onKeydown: handleKeydown,
+  });
+
+  function open(project, index, trigger, selectedProjects = projects) {
+    if (projects[index] !== project) index = projects.indexOf(project);
+    if (index < 0) return;
+    sequence = selectedProjects.map(item => projects.indexOf(item)).filter(item => item >= 0);
+    if (!sequence.includes(index)) sequence = allIds;
+    prevButton.disabled = nextButton.disabled = sequence.length < 2;
+    const wasOpen = dialog.isOpen();
+    dialog.open(trigger);
+    if (wasOpen && activeIndex === index) return;
+    activeIndex = index;
+    renderProject();
+  }
+
+  prevButton.addEventListener('click', () => move(-1));
+  nextButton.addEventListener('click', () => move(1));
+
+  return { ...dialog, open };
 }

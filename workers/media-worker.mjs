@@ -1,4 +1,7 @@
 const VIDEO_ROUTES = {
+  "/videos/back-to-school.mp4": "BACK TO SCHOOL.mp4",
+  "/videos/akwar-eclipse.mp4": "AKWAR ECLIPSE.mp4",
+  "/videos/la-baignade.mp4": "La baignade.mp4",
   "/videos/domaine-paul-mas.mp4": "Domaine Paul Mas.mp4",
   "/videos/edf-chooz.mp4": "EDF Chooz.mp4",
   "/videos/engie-solution.mp4": "Engie Solution.mp4",

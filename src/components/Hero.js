@@ -1,13 +1,17 @@
 export function Hero() {
-  const hero = document.createElement("section");
-  hero.className = "hero";
-  hero.setAttribute("aria-labelledby", "hero-title");
-  hero.innerHTML = `
-    <h1 id="hero-title" class="hero__title" aria-label="Martin Motion">
-      <span class="hero__title-main">Martin</span>
-      <span class="hero__title-mark" aria-hidden="true">Motion</span>
-    </h1>
-    <p class="hero__baseline">Direction artistique — Motion design — IA générative</p>
+  const element = document.createElement('div');
+  element.className = 'studio-masthead';
+  element.innerHTML = `
+    <a class="studio-masthead__logo" href="/" data-route-link="selection" aria-label="Martin Motion, accueil">
+      <picture>
+        <source media="(prefers-reduced-motion: reduce)" srcset="/assets/logo/martinmotion-header-still.webp">
+        <img src="/assets/logo/martinmotion-header-loop.webp" width="288" height="288" alt="" decoding="async">
+      </picture>
+    </a>
+    <div class="studio-intro">
+      <p class="studio-intro__title">Direction artistique &amp; motion design</p>
+      <p class="studio-intro__description">Concepteur d’expériences visuelles et cinématographiques.</p>
+    </div>
   `;
-  return hero;
+  return element;
 }

@@ -1,47 +1,43 @@
-import { makeMagnetic } from "../utils.js";
+import { Hero } from './Hero.js';
 
-export function Header({ onAboutOpen } = {}) {
-  const header = document.createElement("header");
-  header.className = "site-header";
-  header.innerHTML = `
-    <a class="site-brand" href="/" data-route-link="selection" aria-label="Martin Motion, accueil">
-      <img src="./assets/logo/martinmotion-logo-loop-alpha.webp?v=20260718" alt="" width="40" height="40" />
-    </a>
+export function Header() {
+  const element = document.createElement('header');
+  element.className = 'site-header';
+  element.innerHTML = `
+    <a class="skip-link" href="#main">Aller aux projets</a>
     <nav class="site-nav" aria-label="Navigation principale">
-      <a class="site-nav__link" href="/" data-route-link="selection">Galerie</a>
-      <a class="site-nav__link" href="/portfolio" data-route-link="portfolio">Portfolio</a>
-      <a class="site-nav__link" href="#about" data-about-link>À propos</a>
-      <a class="site-nav__link" href="mailto:martinbarbe09@gmail.com">Contact</a>
+      <a href="/" data-nav-view="selection" data-route-link="selection">Accueil</a>
+      <a href="/portfolio" data-nav-view="portfolio" data-route-link="portfolio">Projets</a>
+      <a href="#about" data-about-link aria-expanded="false" aria-controls="about-dialog">À propos</a>
     </nav>
   `;
 
-  const aboutLink = header.querySelector("[data-about-link]");
-  aboutLink.addEventListener("click", (event) => {
-    if (!onAboutOpen) return;
-    event.preventDefault();
-    aboutLink.blur();
-    onAboutOpen(aboutLink);
-  });
+  const masthead = Hero();
+  const introTitle = masthead.querySelector('.studio-intro__title');
+  element.querySelector('.site-nav').before(masthead);
+  const aboutLink = element.querySelector('[data-about-link]');
+  const routes = [...element.querySelectorAll('[data-nav-view]')];
+  const background = [element.querySelector('.skip-link'), masthead, ...routes];
 
-  header.querySelectorAll("[data-route-link]").forEach((link) => {
-    link.addEventListener("click", (event) => {
-      event.preventDefault();
-      link.blur();
-      window.history.pushState(null, "", link.getAttribute("href"));
-      window.dispatchEvent(new PopStateEvent("popstate"));
-    });
-  });
-
-  header.querySelectorAll("a").forEach((link) => makeMagnetic(link, 0.16));
-
-  const setActiveRoute = (route) => {
-    header.querySelectorAll("[data-route-link]").forEach((link) => {
-      const isActive = link.dataset.routeLink === route;
-      link.classList.toggle("is-active", isActive);
-      if (isActive) link.setAttribute("aria-current", "page");
-      else link.removeAttribute("aria-current");
-    });
+  return {
+    element,
+    aboutLink,
+    update(view, modal, aboutUrl) {
+      for (const link of routes) {
+        if (link.dataset.navView === view) link.setAttribute('aria-current', 'page');
+        else link.removeAttribute('aria-current');
+      }
+      if (view === 'selection') {
+        introTitle.setAttribute('role', 'heading');
+        introTitle.setAttribute('aria-level', '1');
+      } else {
+        introTitle.removeAttribute('role');
+        introTitle.removeAttribute('aria-level');
+      }
+      for (const item of background) item.inert = Boolean(modal);
+      aboutLink.href = aboutUrl;
+      aboutLink.inert = modal === 'project';
+      aboutLink.setAttribute('aria-expanded', String(modal === 'about'));
+    },
   };
-
-  return { element: header, setActiveRoute };
 }

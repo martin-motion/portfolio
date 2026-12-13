@@ -1,5 +1,5 @@
 import { projects } from './projects.js';
-import { featuredProjectIds } from './featured.js';
+import { featuredProjectIds, leadProjectId } from './featured.js';
 import { Header } from './components/Header.js';
 import { ProjectGallery } from './components/ProjectGallery.js';
 import { PortfolioGrid } from './components/PortfolioGrid.js';
@@ -65,7 +65,7 @@ function createHome() {
   rail.className = 'view-rail';
   const gallery = ProjectGallery({
     projects: featured,
-    leadProjectId: featuredProjectIds[0],
+    leadProjectId,
     label: 'Sélection',
     loop: true,
     wheelSurface: app,
@@ -155,7 +155,6 @@ function renderRoute() {
 
   if (!onArchive && !homeVisited) {
     if (state.project && featured.includes(state.project)) home.gallery.setAnchor(state.project.id);
-    else home.gallery.peek();
     homeVisited = true;
   } else if (onArchive && !previous.view && state.project) {
     archive.reveal(state.project.id);

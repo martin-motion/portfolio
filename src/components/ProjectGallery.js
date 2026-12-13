@@ -38,6 +38,8 @@ export function ProjectGallery({ projects, leadProjectId, hrefFor, onOpenProject
   let scrollFrame = 0;
   let driftFrame = 0;
   let driftTimer = 0;
+  let touchActive = false;
+  let lastMousePosition;
 
   let hoveredCard = null;
   let focusedCard = null;
@@ -87,12 +89,10 @@ export function ProjectGallery({ projects, leadProjectId, hrefFor, onOpenProject
     link.addEventListener('pointerenter', event => {
       if (event.pointerType === 'touch') return;
       hoveredCard = card;
-      stopDrift();
       updatePreviews(true);
     });
     link.addEventListener('pointerleave', () => {
       if (hoveredCard === card) hoveredCard = null;
-      scheduleDrift();
       updatePreviews(true);
     });
     if (copy) {
@@ -210,21 +210,6 @@ export function ProjectGallery({ projects, leadProjectId, hrefFor, onOpenProject
     if (index >= 0) reveal(index);
   }
 
-  function peek() {
-    if (!cards.length) return;
-    if (cards[0].lead) {
-      reveal(0);
-      return;
-    }
-    const geometry = loopGeometry();
-    const desktop = matchMedia('(min-width: 70rem) and (min-height: 34rem)').matches;
-    if (!desktop && !geometry) return;
-    viewport.scrollTo({
-      left: (geometry?.start ?? 0) + (desktop ? getLeadingOffset() + cards[0].item.getBoundingClientRect().width * .20 : 0),
-      behavior: 'instant',
-    });
-  }
-
   function getAnchor() {
     return cards[nearestIndex()]?.project.id;
   }
@@ -232,7 +217,7 @@ export function ProjectGallery({ projects, leadProjectId, hrefFor, onOpenProject
   function canDrift() {
     const active = document.activeElement;
     return enabled && !document.hidden && !reducedMotion.matches &&
-      !hoveredCard && !drag && !glideFrame && stepTarget === null &&
+      !touchActive && !drag && !glideFrame && stepTarget === null &&
       !(viewport.contains(active) && active.matches(':focus-visible'));
   }
 
@@ -245,7 +230,7 @@ export function ProjectGallery({ projects, leadProjectId, hrefFor, onOpenProject
 
   function scheduleDrift() {
     stopDrift();
-    if (canLoop && enabled && !document.hidden && !reducedMotion.matches) {
+    if (canLoop && enabled && !document.hidden && !reducedMotion.matches && !touchActive) {
       driftTimer = setTimeout(startDrift, DRIFT_IDLE_DELAY);
     }
   }
@@ -494,6 +479,8 @@ export function ProjectGallery({ projects, leadProjectId, hrefFor, onOpenProject
     finishDrag();
     cancelAnimationFrame(scrollFrame);
     scrollFrame = 0;
+    touchActive = false;
+    lastMousePosition = undefined;
     hoveredCard = null;
     focusedCard = null;
     stopDrift();
@@ -520,7 +507,11 @@ export function ProjectGallery({ projects, leadProjectId, hrefFor, onOpenProject
       if (stepTarget !== null) {
         clearTimeout(stepTimer);
         stepTimer = setTimeout(finishStep, 160);
-      } else scrollBy(0);
+      } else {
+        scrollBy(0);
+        // Let native touch momentum settle before automatic movement resumes.
+        if (!drag && !glideFrame) scheduleDrift();
+      }
       if (stepTarget === null && !viewport.contains(document.activeElement)) {
         setActive(nearestIndex());
       }
@@ -570,19 +561,32 @@ export function ProjectGallery({ projects, leadProjectId, hrefFor, onOpenProject
   });
 
   viewport.addEventListener('dragstart', event => event.preventDefault());
+  viewport.addEventListener('touchstart', () => {
+    if (!enabled) return;
+    touchActive = true;
+    suppressClick = null;
+    stopMotion();
+    stopDrift();
+  }, { passive: true });
+
+  function finishTouch(event) {
+    if (!touchActive || event.touches.length) return;
+    touchActive = false;
+    scheduleDrift();
+  }
+
+  window.addEventListener('touchend', finishTouch, { passive: true });
+  window.addEventListener('touchcancel', finishTouch, { passive: true });
+
   viewport.addEventListener('pointerdown', event => {
-    if (!enabled || !event.isPrimary) return;
+    if (!enabled || !event.isPrimary || event.pointerType !== 'mouse' || event.button !== 0 ||
+        viewport.scrollWidth <= viewport.clientWidth) return;
     stopMotion();
     suppressClick = null;
-    const touch = event.pointerType === 'touch';
-    if ((touch ? !loopGeometry() : event.pointerType !== 'mouse' || event.button !== 0) ||
-        viewport.scrollWidth <= viewport.clientWidth) return;
     stopDrift();
     drag = {
       id: event.pointerId,
-      touch,
       startX: event.clientX,
-      startY: event.clientY,
       lastX: event.clientX,
       time: performance.now(),
       velocity: 0,
@@ -591,17 +595,23 @@ export function ProjectGallery({ projects, leadProjectId, hrefFor, onOpenProject
   });
 
   viewport.addEventListener('pointermove', event => {
-    if (!drag || event.pointerId !== drag.id) return;
-    if (!drag.touch && !(event.buttons & 1)) {
+    if (!enabled || event.pointerType !== 'mouse') return;
+    if (!drag) {
+      const { clientX, clientY } = event;
+      // Cards can move underneath a stationary pointer without user interaction.
+      if (clientX !== lastMousePosition?.x || clientY !== lastMousePosition?.y) {
+        lastMousePosition = { x: clientX, y: clientY };
+        scheduleDrift();
+      }
+      return;
+    }
+    if (event.pointerId !== drag.id) return;
+    if (!(event.buttons & 1)) {
       finishDrag(event);
       return;
     }
     const distance = event.clientX - drag.startX;
     if (!drag.moved && Math.abs(distance) < DRAG_THRESHOLD) return;
-    if (!drag.moved && drag.touch && Math.abs(event.clientY - drag.startY) >= Math.abs(distance)) {
-      finishDrag(event);
-      return;
-    }
     if (!drag.moved) {
       drag.moved = true;
       viewport.setPointerCapture(event.pointerId);
@@ -644,5 +654,5 @@ export function ProjectGallery({ projects, leadProjectId, hrefFor, onOpenProject
     new ResizeObserver(refreshMotion).observe(viewport);
   }
 
-  return { element, setEnabled, freeze, peek, getAnchor, setAnchor, refreshLinks };
+  return { element, setEnabled, freeze, getAnchor, setAnchor, refreshLinks };
 }

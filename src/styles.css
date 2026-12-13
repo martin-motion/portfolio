@@ -23,8 +23,7 @@
   --type-body: .9375rem;
   --type-caption: clamp(.9375rem, 1.18vw, 1.125rem);
   --masthead-font: 'Helvetica Neue', Helvetica, Arial, sans-serif;
-  --masthead-title: clamp(1.125rem, 1.5vw, 1.5625rem);
-  --masthead-description: clamp(.875rem, 1.1vw, 1.0625rem);
+  --masthead-size: clamp(1.25rem, 2.05vw, 2rem);
   --masthead-logo-size: clamp(1.75rem, 2.25vw, 2.5rem);
   --masthead-ink: #f2f2f2;
   --masthead-secondary: #92918e;
@@ -208,20 +207,21 @@ img, video { display: block; max-width: 100%; }
 }
 :root[data-theme='light'] .studio-masthead__logo img { filter: brightness(0); }
 
+.studio-intro {
+  font-size: var(--masthead-size);
+  line-height: 1.23;
+}
+
 .studio-intro__title {
   color: var(--masthead-ink);
-  font-size: var(--masthead-title);
   font-weight: 600;
-  line-height: 1.23;
   letter-spacing: -.016em;
 }
 
 .studio-intro__description {
   margin-block-start: .17em;
   max-width: 60ch;
-  font-size: var(--masthead-description);
   font-weight: 500;
-  line-height: 1.4;
   letter-spacing: .002em;
   color: var(--masthead-secondary);
 }
@@ -337,7 +337,7 @@ img, video { display: block; max-width: 100%; }
   -webkit-tap-highlight-color: transparent;
 }
 .gallery__viewport.is-frozen { overflow-x: hidden; }
-.gallery__viewport[data-loop] { touch-action: pan-y pinch-zoom; overflow-anchor: none; }
+.gallery__viewport[data-loop] { touch-action: manipulation; overflow-anchor: none; }
 .gallery__viewport::-webkit-scrollbar, .category-filters::-webkit-scrollbar { display: none; }
 .gallery__viewport:focus-visible { outline-offset: -2px; }
 .gallery__viewport.is-dragging, .gallery__viewport.is-dragging * { cursor: grabbing; }
@@ -765,6 +765,7 @@ img, video { display: block; max-width: 100%; }
 }
 
 @media (max-width: 360px) {
+  :root { --masthead-size: 1.1875rem; }
   .site-nav { gap: .525rem; }
   .about-overlay__grid { gap: .8rem; }
   .video-overlay__footer { flex-wrap: wrap; }
@@ -788,6 +789,13 @@ img, video { display: block; max-width: 100%; }
   .gallery-card__caption { margin-top: .35rem; }
   .about-overlay__media { height: min(16rem, 48dvh); }
   .video-overlay__player { --stage-height: 56dvh; }
+}
+
+@media (max-width: 600px) and (max-height: 360px) and (orientation: landscape) {
+  :root {
+    --masthead-size: 1.15625rem;
+    --selection-media-height: min(48dvh, calc(100dvh - 11.75rem));
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

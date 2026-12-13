@@ -9,7 +9,7 @@ export function Hero() {
       </picture>
     </a>
     <div class="studio-intro">
-      <p class="studio-intro__title">Direction artistique &amp; motion design</p>
+      <p class="studio-intro__title">Direction Artistique | Motion Design | Ai Artist</p>
       <p class="studio-intro__description">Concepteur d’expériences visuelles et cinématographiques.</p>
     </div>
   `;

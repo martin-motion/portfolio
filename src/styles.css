@@ -21,7 +21,7 @@
   --type-body: .9375rem;
   --type-caption: clamp(.9375rem, 1.18vw, 1.125rem);
   --masthead-font: 'Helvetica Neue', Helvetica, Arial, sans-serif;
-  --masthead-title: clamp(1.0625rem, 1.43vw, 1.5rem);
+  --masthead-title: clamp(1.125rem, 1.5vw, 1.5625rem);
   --masthead-description: clamp(.875rem, 1.1vw, 1.0625rem);
   --masthead-logo-size: clamp(1.75rem, 2.25vw, 2.5rem);
   --masthead-ink: #f2f2f2;

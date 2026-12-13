@@ -3,6 +3,9 @@ const MAX_PLAYING_PREVIEWS = 3;
 const PREVIEW_SETTLE_DELAY = 140;
 const MIN_PREVIEW_VISIBILITY = .6;
 const MIN_INTERACTIVE_PREVIEW_VISIBILITY = .2;
+const DRIFT_PIXELS_PER_SECOND = 12;
+const DRIFT_IDLE_DELAY = 1600;
+const DRIFT_PREVIEW_INTERVAL = 250;
 const wrap = (value, length) => ((value % length) + length) % length;
 
 export function ProjectGallery({ projects, hrefFor, onOpenProject, label, loop = false, wheelSurface }) {
@@ -33,6 +36,8 @@ export function ProjectGallery({ projects, hrefFor, onOpenProject, label, loop =
   let suppressClick = null;
   let glideFrame = 0;
   let scrollFrame = 0;
+  let driftFrame = 0;
+  let driftTimer = 0;
 
   let hoveredCard = null;
   let focusedCard = null;
@@ -81,10 +86,12 @@ export function ProjectGallery({ projects, hrefFor, onOpenProject, label, loop =
     link.addEventListener('pointerenter', event => {
       if (event.pointerType === 'touch') return;
       hoveredCard = card;
+      stopDrift();
       updatePreviews(true);
     });
     link.addEventListener('pointerleave', () => {
       if (hoveredCard === card) hoveredCard = null;
+      scheduleDrift();
       updatePreviews(true);
     });
     if (copy) {
@@ -143,17 +150,21 @@ export function ProjectGallery({ projects, hrefFor, onOpenProject, label, loop =
     return { start, period, edge };
   }
 
-  function scrollBy(distance) {
+  function scrollBy(distance, geometry = loopGeometry()) {
     let left = viewport.scrollLeft + distance;
-    const geometry = loopGeometry();
+    let recentered = false;
     if (geometry) {
       const { start, period, edge } = geometry;
       // The copies give each end room to wrap before the native scroll area clamps.
       const lower = start / 2;
       const upper = (edge + start + period) / 2;
-      if (left < lower || left > upper) left = start + wrap(left - start, period);
+      if (left < lower || left > upper) {
+        left = start + wrap(left - start, period);
+        recentered = true;
+      }
     }
     if (Math.abs(left - viewport.scrollLeft) > .01) viewport.scrollLeft = left;
+    return recentered;
   }
 
   function nearestCard() {
@@ -211,6 +222,60 @@ export function ProjectGallery({ projects, hrefFor, onOpenProject, label, loop =
 
   function getAnchor() {
     return cards[nearestIndex()]?.project.id;
+  }
+
+  function canDrift() {
+    const active = document.activeElement;
+    return enabled && !document.hidden && !reducedMotion.matches &&
+      !hoveredCard && !drag && !glideFrame && stepTarget === null &&
+      !(viewport.contains(active) && active.matches(':focus-visible'));
+  }
+
+  function stopDrift() {
+    clearTimeout(driftTimer);
+    cancelAnimationFrame(driftFrame);
+    driftTimer = 0;
+    driftFrame = 0;
+  }
+
+  function scheduleDrift() {
+    stopDrift();
+    if (canLoop && enabled && !document.hidden && !reducedMotion.matches) {
+      driftTimer = setTimeout(startDrift, DRIFT_IDLE_DELAY);
+    }
+  }
+
+  function startDrift() {
+    driftTimer = 0;
+    if (!canDrift()) return;
+    const geometry = loopGeometry();
+    if (!geometry) return;
+
+    let lastFrame = performance.now();
+    let lastPreview = lastFrame;
+    let pixels = 0;
+    function advance(now) {
+      if (!canDrift()) {
+        stopDrift();
+        return;
+      }
+
+      // Some engines round scrollLeft to whole pixels, so retain subpixel movement.
+      pixels += Math.max(0, Math.min(now - lastFrame, 50)) * DRIFT_PIXELS_PER_SECOND / 1000;
+      lastFrame = now;
+      if (pixels >= 1) {
+        const distance = Math.floor(pixels);
+        pixels -= distance;
+        const recentered = scrollBy(distance, geometry);
+        if (recentered || now - lastPreview >= DRIFT_PREVIEW_INTERVAL) {
+          lastPreview = now;
+          if (!viewport.contains(document.activeElement)) setActive(nearestIndex());
+          updatePreviews();
+        }
+      }
+      driftFrame = requestAnimationFrame(advance);
+    }
+    driftFrame = requestAnimationFrame(advance);
   }
 
   function stopMotion() {
@@ -387,11 +452,13 @@ export function ProjectGallery({ projects, hrefFor, onOpenProject, label, loop =
     if (viewport.hasPointerCapture(ended.id)) viewport.releasePointerCapture(ended.id);
 
     if (!ended.moved) {
+      scheduleDrift();
       updatePreviews(true);
       return;
     }
     suppressClick = ended.id;
     if (!glide || reducedMotion.matches || performance.now() - ended.time > 90) {
+      scheduleDrift();
       updatePreviews(true);
       return;
     }
@@ -408,6 +475,7 @@ export function ProjectGallery({ projects, hrefFor, onOpenProject, label, loop =
         glideFrame = requestAnimationFrame(advance);
       } else {
         glideFrame = 0;
+        scheduleDrift();
         updatePreviews(true);
       }
     }
@@ -422,6 +490,7 @@ export function ProjectGallery({ projects, hrefFor, onOpenProject, label, loop =
     scrollFrame = 0;
     hoveredCard = null;
     focusedCard = null;
+    stopDrift();
     stopPreviews();
   }
 
@@ -432,15 +501,16 @@ export function ProjectGallery({ projects, hrefFor, onOpenProject, label, loop =
     if (value) {
       if (loopGeometry() && viewport.scrollLeft <= 1) reveal(0);
       prioritizeVisiblePosters();
+      scheduleDrift();
       updatePreviews(true);
     } else freeze();
   }
 
   viewport.addEventListener('scroll', () => {
-    if (!enabled || scrollFrame) return;
+    if (!enabled || scrollFrame || driftFrame) return;
     scrollFrame = requestAnimationFrame(() => {
       scrollFrame = 0;
-      if (!enabled) return;
+      if (!enabled || driftFrame) return;
       if (stepTarget !== null) {
         clearTimeout(stepTimer);
         stepTimer = setTimeout(finishStep, 160);
@@ -454,6 +524,7 @@ export function ProjectGallery({ projects, hrefFor, onOpenProject, label, loop =
 
   (wheelSurface ?? viewport).addEventListener('wheel', event => {
     if (!enabled || event.ctrlKey || event.metaKey) return;
+    scheduleDrift();
     stopMotion();
     const horizontal = event.shiftKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY);
     if (horizontal && !loopGeometry()) return;
@@ -470,14 +541,23 @@ export function ProjectGallery({ projects, hrefFor, onOpenProject, label, loop =
     setActive(nearest.index);
   });
 
+  viewport.addEventListener('focusin', event => {
+    if (event.target.matches(':focus-visible')) stopDrift();
+  });
+  viewport.addEventListener('focusout', event => {
+    if (!viewport.contains(event.relatedTarget)) scheduleDrift();
+  });
+
   viewport.addEventListener('keydown', event => {
     if (!enabled || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const focus = event.target !== viewport;
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       event.preventDefault();
+      scheduleDrift();
       step(event.key === 'ArrowLeft' ? -1 : 1, focus);
     } else if (event.key === 'Home' || event.key === 'End') {
       event.preventDefault();
+      scheduleDrift();
       stopMotion();
       moveTo(event.key === 'Home' ? 0 : cards.length - 1, focus);
     }
@@ -491,6 +571,7 @@ export function ProjectGallery({ projects, hrefFor, onOpenProject, label, loop =
     const touch = event.pointerType === 'touch';
     if ((touch ? !loopGeometry() : event.pointerType !== 'mouse' || event.button !== 0) ||
         viewport.scrollWidth <= viewport.clientWidth) return;
+    stopDrift();
     drag = {
       id: event.pointerId,
       touch,
@@ -537,14 +618,24 @@ export function ProjectGallery({ projects, hrefFor, onOpenProject, label, loop =
   });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) freeze();
-    else updatePreviews(true);
+    else {
+      scheduleDrift();
+      updatePreviews(true);
+    }
   });
-  window.addEventListener('pagehide', stopPreviews);
-  window.addEventListener('pageshow', () => updatePreviews(true));
-  reducedMotion.addEventListener('change', () => updatePreviews(true));
+  window.addEventListener('pagehide', () => {
+    stopDrift();
+    stopPreviews();
+  });
+  function refreshMotion() {
+    scheduleDrift();
+    updatePreviews(true);
+  }
+  window.addEventListener('pageshow', refreshMotion);
+  reducedMotion.addEventListener('change', refreshMotion);
   connection?.addEventListener?.('change', () => updatePreviews(true));
   if ('ResizeObserver' in window) {
-    new ResizeObserver(() => updatePreviews(true)).observe(viewport);
+    new ResizeObserver(refreshMotion).observe(viewport);
   }
 
   return { element, setEnabled, freeze, peek, getAnchor, setAnchor, refreshLinks };

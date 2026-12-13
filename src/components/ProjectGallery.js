@@ -250,13 +250,14 @@ export function ProjectGallery({ projects, leadProjectId, hrefFor, onOpenProject
         return;
       }
 
-      // Some engines round scrollLeft to whole pixels, so retain subpixel movement.
+      // Safari can ignore small scroll steps at fractional page zoom levels.
       pixels += Math.max(0, Math.min(now - lastFrame, 50)) * DRIFT_PIXELS_PER_SECOND / 1000;
       lastFrame = now;
       if (pixels >= 1) {
         const distance = Math.floor(pixels);
-        pixels -= distance;
+        const before = viewport.scrollLeft;
         const recentered = scrollBy(distance, geometry);
+        pixels -= recentered ? distance : viewport.scrollLeft - before;
         if (recentered || now - lastPreview >= DRIFT_PREVIEW_INTERVAL) {
           lastPreview = now;
           if (!viewport.contains(document.activeElement)) setActive(nearestIndex());

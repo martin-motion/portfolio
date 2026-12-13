@@ -686,7 +686,8 @@ img, video { display: block; max-width: 100%; }
   .about-overlay__presentation p:first-child { padding-inline-end: 0; }
 }
 
-@media (max-width: 440px) and (max-height: 720px) and (orientation: portrait) {
+@media (max-width: 440px) and (max-height: 830px) and (orientation: portrait),
+  (max-width: 380px) and (max-height: 870px) and (orientation: portrait) {
   .about-overlay { --about-inset: .7rem; --about-gap: .4rem; }
   .about-overlay__heading { padding-block: .25rem; }
   .about-overlay__presentation { font-size: .8125rem; gap: .35rem; line-height: 1.34; }

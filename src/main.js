@@ -65,6 +65,7 @@ function createHome() {
   rail.className = 'view-rail';
   const gallery = ProjectGallery({
     projects: featured,
+    leadProjectId: featuredProjectIds[0],
     label: 'Sélection',
     loop: true,
     wheelSurface: app,

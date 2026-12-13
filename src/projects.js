@@ -2,6 +2,22 @@ const mediaBaseUrl = "https://martin-motion-media.martinbarbe09.workers.dev/vide
 
 export const projects = [
   {
+    id: "24-decembre",
+    title: "24 décembre",
+    category: "Mini film RS",
+    year: "2026",
+    thumbnail: "./assets/thumbnails/24-decembre.webp",
+    videoUrl: "/assets/videos/24-decembre.mp4",
+  },
+  {
+    id: "30-ans",
+    title: "30 ans",
+    category: "Mini film RS",
+    year: "2026",
+    thumbnail: "./assets/thumbnails/30-ans.webp",
+    videoUrl: "/assets/videos/30-ans.mp4",
+  },
+  {
     id: "back-to-school",
     title: "Back to School",
     category: "IA Générative",

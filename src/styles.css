@@ -357,6 +357,7 @@ img, video { display: block; max-width: 100%; }
   min-width: 0;
 }
 .site-view--selection .gallery-card { width: var(--selection-card-width); }
+.site-view--selection .gallery-card--lead { width: min(calc(var(--selection-card-width) * 1.24), 85vw); }
 .gallery-card__link { display: block; cursor: pointer; }
 .gallery-card__link:focus-visible { outline-offset: 2px; }
 .gallery-card__media {

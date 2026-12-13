@@ -3,12 +3,12 @@ const MAX_PLAYING_PREVIEWS = 3;
 const PREVIEW_SETTLE_DELAY = 140;
 const MIN_PREVIEW_VISIBILITY = .6;
 const MIN_INTERACTIVE_PREVIEW_VISIBILITY = .2;
-const DRIFT_PIXELS_PER_SECOND = 12;
-const DRIFT_IDLE_DELAY = 1600;
+const DRIFT_PIXELS_PER_SECOND = 36;
+const DRIFT_IDLE_DELAY = 1050;
 const DRIFT_PREVIEW_INTERVAL = 250;
 const wrap = (value, length) => ((value % length) + length) % length;
 
-export function ProjectGallery({ projects, hrefFor, onOpenProject, label, loop = false, wheelSurface }) {
+export function ProjectGallery({ projects, leadProjectId, hrefFor, onOpenProject, label, loop = false, wheelSurface }) {
   const element = document.createElement('section');
   element.className = 'gallery';
   element.setAttribute('aria-label', label);
@@ -54,7 +54,8 @@ export function ProjectGallery({ projects, hrefFor, onOpenProject, label, loop =
 
   function createCard(project, index, copy = false) {
     const item = document.createElement('li');
-    item.className = 'gallery-card';
+    const lead = project.id === leadProjectId;
+    item.className = lead ? 'gallery-card gallery-card--lead' : 'gallery-card';
     item.dataset.projectId = project.id;
     if (copy) {
       item.dataset.loopCopy = '';
@@ -82,7 +83,7 @@ export function ProjectGallery({ projects, hrefFor, onOpenProject, label, loop =
     link.append(media);
     item.append(link);
 
-    const card = { item, link, media, poster, project, index };
+    const card = { item, link, media, poster, project, index, lead };
     link.addEventListener('pointerenter', event => {
       if (event.pointerType === 'touch') return;
       hoveredCard = card;
@@ -211,6 +212,10 @@ export function ProjectGallery({ projects, hrefFor, onOpenProject, label, loop =
 
   function peek() {
     if (!cards.length) return;
+    if (cards[0].lead) {
+      reveal(0);
+      return;
+    }
     const geometry = loopGeometry();
     const desktop = matchMedia('(min-width: 70rem) and (min-height: 34rem)').matches;
     if (!desktop && !geometry) return;
@@ -349,9 +354,10 @@ export function ProjectGallery({ projects, hrefFor, onOpenProject, label, loop =
       const height = Math.min(bounds.bottom, window.innerHeight, rect.bottom) - Math.max(bounds.top, 0, rect.top);
       if (width <= 0 || height <= 0) continue;
 
-      const priority = card === hoveredCard ? 2 : card === focusedCard ? 1 : 0;
+      const interactionPriority = card === hoveredCard ? 2 : card === focusedCard ? 1 : 0;
       const coverage = width * height / (rect.width * rect.height);
-      if (coverage < (priority ? MIN_INTERACTIVE_PREVIEW_VISIBILITY : MIN_PREVIEW_VISIBILITY)) continue;
+      if (coverage < (interactionPriority ? MIN_INTERACTIVE_PREVIEW_VISIBILITY : MIN_PREVIEW_VISIBILITY)) continue;
+      const priority = interactionPriority * 2 + Number(card.lead);
       const distance = Math.abs((rect.left + rect.right) / 2 - midpoint);
       candidates.push({ card, priority, coverage, distance });
     }
